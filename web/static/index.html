@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SleepWise">
+<meta name="theme-color" content="#0f0f1a">
+<title>SleepWise</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  :root {
+    --bg: #0f0f1a; --card: #1a1a2e; --card2: #16213e;
+    --purple: #7c3aed; --purple2: #a855f7;
+    --text: #f1f5f9; --muted: #64748b; --green: #10b981; --red: #ef4444;
+  }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; min-height: 100vh; padding-bottom: 80px; }
+
+  /* Header */
+  .header { padding: 16px 20px 8px; display: flex; align-items: center; gap: 10px; }
+  .header h1 { font-size: 22px; font-weight: 700; }
+  .header span { font-size: 24px; }
+
+  /* Tabs */
+  .tabs { display: flex; background: var(--card); margin: 0 16px; border-radius: 14px; padding: 4px; }
+  .tab { flex: 1; padding: 10px; text-align: center; font-size: 13px; font-weight: 600; border-radius: 10px; cursor: pointer; color: var(--muted); transition: all .2s; }
+  .tab.active { background: var(--purple); color: #fff; }
+
+  /* Content */
+  .page { display: none; padding: 16px; }
+  .page.active { display: block; }
+
+  /* Card */
+  .card { background: var(--card); border-radius: 16px; padding: 18px; margin-bottom: 14px; }
+  .card-title { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .8px; margin-bottom: 14px; }
+
+  /* Log form */
+  .time-row { display: flex; gap: 12px; }
+  .time-field { flex: 1; }
+  .time-field label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 6px; }
+  .time-field input[type="time"],
+  .time-field input[type="date"],
+  .time-field input[type="text"],
+  textarea {
+    width: 100%; background: var(--card2); border: 1px solid #2d2d50; border-radius: 10px;
+    color: var(--text); font-size: 16px; padding: 12px; outline: none;
+    -webkit-appearance: none;
+  }
+  textarea { resize: none; height: 72px; font-size: 14px; }
+  input:focus, textarea:focus { border-color: var(--purple); }
+
+  /* Buttons */
+  .btn { width: 100%; padding: 14px; border-radius: 12px; border: none; font-size: 15px; font-weight: 600; cursor: pointer; transition: opacity .15s; }
+  .btn:active { opacity: .8; }
+  .btn-primary { background: var(--purple); color: #fff; }
+  .btn-secondary { background: var(--card2); color: var(--text); border: 1px solid #2d2d50; }
+  .btn:disabled { opacity: .5; }
+
+  /* Stats row */
+  .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  .stat { background: var(--card2); border-radius: 12px; padding: 12px; text-align: center; }
+  .stat-val { font-size: 22px; font-weight: 700; }
+  .stat-lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .green { color: var(--green); }
+  .red   { color: var(--red); }
+  .purple { color: var(--purple2); }
+
+  /* History list */
+  .log-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid #1e1e38; }
+  .log-item:last-child { border-bottom: none; }
+  .log-date { font-size: 13px; color: var(--muted); }
+  .log-times { font-size: 14px; font-weight: 600; }
+  .log-hours { font-size: 13px; color: var(--purple2); }
+
+  /* Analysis */
+  .analysis-box { background: var(--card2); border-radius: 12px; padding: 16px; font-size: 14px; line-height: 1.7; color: #cbd5e1; white-space: pre-wrap; }
+
+  /* Toast */
+  .toast { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); background: var(--green); color: #fff; padding: 10px 20px; border-radius: 20px; font-size: 14px; font-weight: 600; z-index: 999; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+
+  /* Goal fields */
+  .goal-row { display: flex; gap: 12px; }
+  .goal-field { flex: 1; }
+  .goal-field label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 6px; }
+
+  .empty-state { text-align: center; color: var(--muted); padding: 32px 0; font-size: 14px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <span>🌙</span>
+  <h1>SleepWise</h1>
+</div>
+
+<div class="tabs">
+  <div class="tab active" onclick="showTab('log')">Log</div>
+  <div class="tab" onclick="showTab('history')">History</div>
+  <div class="tab" onclick="showTab('insights')">Insights</div>
+</div>
+
+<!-- LOG TAB -->
+<div id="tab-log" class="page active">
+  <div class="card">
+    <div class="card-title">Tonight's sleep</div>
+    <div class="time-field" style="margin-bottom:12px">
+      <label>Date</label>
+      <input type="date" id="log-date">
+    </div>
+    <div class="time-row" style="margin-bottom:12px">
+      <div class="time-field">
+        <label>Went to sleep</label>
+        <input type="time" id="log-bed" value="23:00">
+      </div>
+      <div class="time-field">
+        <label>Woke up</label>
+        <input type="time" id="log-wake" value="07:00">
+      </div>
+    </div>
+    <div class="time-field" style="margin-bottom:14px">
+      <label>Notes (optional)</label>
+      <textarea id="log-notes" placeholder="Stressed? Caffeine? Great sleep?"></textarea>
+    </div>
+    <div id="log-duration" style="text-align:center;color:var(--purple2);font-size:14px;margin-bottom:12px;min-height:20px"></div>
+    <button class="btn btn-primary" id="log-btn" onclick="submitLog()">Save Sleep Log</button>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Bedtime Goal</div>
+    <div class="goal-row" style="margin-bottom:12px">
+      <div class="goal-field">
+        <label>Target bedtime</label>
+        <input type="time" id="goal-bed" value="23:00">
+      </div>
+      <div class="goal-field">
+        <label>Target wake time</label>
+        <input type="time" id="goal-wake" value="07:00">
+      </div>
+    </div>
+    <button class="btn btn-secondary" onclick="saveGoal()">Save Goal</button>
+  </div>
+</div>
+
+<!-- HISTORY TAB -->
+<div id="tab-history" class="page">
+  <div class="card">
+    <div class="card-title">Last 7 nights</div>
+    <div class="stats" id="weekly-stats">
+      <div class="stat"><div class="stat-val purple" id="avg-hours">—</div><div class="stat-lbl">Avg hours</div></div>
+      <div class="stat"><div class="stat-val green"  id="best-night">—</div><div class="stat-lbl">Best night</div></div>
+      <div class="stat"><div class="stat-val red"    id="nights-logged">—</div><div class="stat-lbl">Nights logged</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Sleep trend</div>
+    <canvas id="sleep-chart" height="160"></canvas>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Sleep log</div>
+    <div id="history-list"><div class="empty-state">No logs yet. Start logging tonight!</div></div>
+  </div>
+</div>
+
+<!-- INSIGHTS TAB -->
+<div id="tab-insights" class="page">
+  <div class="card">
+    <div class="card-title">AI Sleep Analysis</div>
+    <p style="font-size:13px;color:var(--muted);margin-bottom:14px">Claude analyzes your last 14 nights and gives personalized advice.</p>
+    <button class="btn btn-primary" id="analyze-btn" onclick="runAnalysis()">✨ Analyze my sleep</button>
+    <div id="analysis-result" style="margin-top:14px"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Quick tips</div>
+    <div style="font-size:14px;line-height:1.8;color:#94a3b8">
+      🌙 Same bedtime every day (±30 min)<br>
+      📵 No phone 1h before bed<br>
+      ☀️ Morning sunlight resets your clock<br>
+      🌡️ Cool room (18–20°C) = deeper sleep<br>
+      ☕ No caffeine after 2pm
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const USER_ID = (() => {
+  let id = localStorage.getItem('sw_uid');
+  if (!id) { id = 'u_' + Math.random().toString(36).slice(2, 10); localStorage.setItem('sw_uid', id); }
+  return id;
+})();
+
+// Set today's date as default
+document.getElementById('log-date').value = new Date().toISOString().slice(0, 10);
+
+// Live duration preview
+function updateDuration() {
+  const bed  = document.getElementById('log-bed').value;
+  const wake = document.getElementById('log-wake').value;
+  if (!bed || !wake) return;
+  const [bh, bm] = bed.split(':').map(Number);
+  const [wh, wm] = wake.split(':').map(Number);
+  let diff = ((wh * 60 + wm) - (bh * 60 + bm) + 1440) % 1440;
+  const h = Math.floor(diff / 60), m = diff % 60;
+  document.getElementById('log-duration').textContent = `${h}h ${m}m sleep`;
+}
+document.getElementById('log-bed').addEventListener('change', updateDuration);
+document.getElementById('log-wake').addEventListener('change', updateDuration);
+updateDuration();
+
+function showTab(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  event.target.classList.add('active');
+  if (name === 'history') loadHistory();
+}
+
+function toast(msg, color = 'var(--green)') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.background = color;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2500);
+}
+
+async function submitLog() {
+  const btn = document.getElementById('log-btn');
+  btn.disabled = true;
+  btn.textContent = 'Saving…';
+  const body = {
+    user_id:   USER_ID,
+    log_date:  document.getElementById('log-date').value,
+    bed_time:  document.getElementById('log-bed').value,
+    wake_time: document.getElementById('log-wake').value,
+    notes:     document.getElementById('log-notes').value,
+  };
+  try {
+    const res = await fetch('/api/log', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Error');
+    toast(`Saved! ${data.hours}h sleep logged ✓`);
+    document.getElementById('log-notes').value = '';
+  } catch(e) {
+    toast(e.message, 'var(--red)');
+  }
+  btn.disabled = false;
+  btn.textContent = 'Save Sleep Log';
+}
+
+async function saveGoal() {
+  const body = {
+    user_id:      USER_ID,
+    target_bed:   document.getElementById('goal-bed').value,
+    target_wake:  document.getElementById('goal-wake').value,
+    target_hours: 8.0,
+  };
+  await fetch('/api/goal', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+  toast('Goal saved ✓');
+}
+
+let chart = null;
+async function loadHistory() {
+  const res = await fetch(`/api/history/${USER_ID}?days=30`);
+  const logs = await res.json();
+  const last7 = logs.slice(0, 7);
+
+  // Stats
+  if (last7.length) {
+    const avg = last7.reduce((s, l) => s + l.hours, 0) / last7.length;
+    const best = Math.max(...last7.map(l => l.hours));
+    document.getElementById('avg-hours').textContent = avg.toFixed(1) + 'h';
+    document.getElementById('best-night').textContent = best.toFixed(1) + 'h';
+    document.getElementById('nights-logged').textContent = last7.length;
+  }
+
+  // Chart
+  const chartLogs = [...last7].reverse();
+  const ctx = document.getElementById('sleep-chart').getContext('2d');
+  if (chart) chart.destroy();
+  chart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: chartLogs.map(l => l.date.slice(5)),
+      datasets: [{
+        label: 'Hours slept',
+        data: chartLogs.map(l => l.hours),
+        backgroundColor: chartLogs.map(l => l.hours >= 7 ? '#7c3aed88' : '#ef444488'),
+        borderColor:     chartLogs.map(l => l.hours >= 7 ? '#7c3aed' : '#ef4444'),
+        borderWidth: 2, borderRadius: 6,
+      }]
+    },
+    options: {
+      responsive: true, plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#64748b' }, grid: { color: '#1e1e38' } },
+        y: { min: 0, max: 12, ticks: { color: '#64748b', stepSize: 2, callback: v => v + 'h' }, grid: { color: '#1e1e38' } }
+      }
+    }
+  });
+
+  // List
+  const list = document.getElementById('history-list');
+  if (!logs.length) { list.innerHTML = '<div class="empty-state">No logs yet.</div>'; return; }
+  list.innerHTML = logs.slice(0, 14).map(l => `
+    <div class="log-item">
+      <div>
+        <div class="log-date">${l.date}</div>
+        <div class="log-times">${l.bed_time} → ${l.wake_time}</div>
+        ${l.notes ? `<div style="font-size:12px;color:var(--muted);margin-top:2px">${l.notes}</div>` : ''}
+      </div>
+      <div class="log-hours">${l.hours}h</div>
+    </div>`).join('');
+}
+
+async function runAnalysis() {
+  const btn = document.getElementById('analyze-btn');
+  btn.disabled = true;
+  btn.textContent = '✨ Analyzing…';
+  const result = document.getElementById('analysis-result');
+  result.innerHTML = '';
+  try {
+    const res  = await fetch(`/api/analyze/${USER_ID}`, { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Error');
+    result.innerHTML = `<div class="analysis-box">${data.analysis}</div>
+      <p style="font-size:12px;color:var(--muted);margin-top:8px;text-align:center">Based on ${data.nights} nights · avg ${data.avg_hours}h</p>`;
+  } catch(e) {
+    result.innerHTML = `<div style="color:var(--red);font-size:14px">${e.message}</div>`;
+  }
+  btn.disabled = false;
+  btn.textContent = '✨ Analyze my sleep';
+}
+
+// Load goal on start
+fetch(`/api/goal/${USER_ID}`).then(r => r.json()).then(g => {
+  document.getElementById('goal-bed').value  = g.target_bed;
+  document.getElementById('goal-wake').value = g.target_wake;
+});
+</script>
+</body>
+</html>
